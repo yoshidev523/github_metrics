@@ -1,0 +1,25 @@
+# Development overrides for docker-compose.yml
+version: '3.8'
+
+services:
+  backend:
+    build:
+      target: development
+    volumes:
+      # ホットリロード有効化
+      - ./backend/src:/app/src
+      - ./backend/tsconfig.json:/app/tsconfig.json
+    environment:
+      NODE_ENV: development
+      LOG_LEVEL: debug
+
+  mysql:
+    ports:
+      - '3306:3306'
+    command: --default-authentication-plugin=mysql_native_password --log-bin-trust-function-creators=1
+
+  grafana:
+    environment:
+      - GF_SECURITY_ADMIN_PASSWORD=admin
+      - GF_USERS_ALLOW_SIGN_UP=false
+      - GF_LOG_LEVEL=debug

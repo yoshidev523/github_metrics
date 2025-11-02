@@ -1,0 +1,18 @@
+# Grafana MySQL Data Source Configuration
+apiVersion: 1
+
+datasources:
+  - name: MySQL
+    type: mysql
+    access: proxy
+    url: mysql:3306
+    database: github_metrics
+    user: github_metrics
+    jsonData:
+      maxOpenConns: 100
+      maxIdleConns: 100
+      connMaxLifetime: 14400
+    secureJsonData:
+      password: ${DATABASE_PASSWORD}
+    isDefault: true
+    editable: true
