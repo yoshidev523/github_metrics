@@ -18,9 +18,8 @@
   "editable": true,
   "fiscalYearStartMonth": 0,
   "graphTooltip": 0,
-  "id": null,
+  "id": 2,
   "links": [],
-  "liveNow": false,
   "panels": [
     {
       "datasource": {
@@ -38,7 +37,7 @@
             "steps": [
               {
                 "color": "green",
-                "value": null
+                "value": 0
               },
               {
                 "color": "yellow",
@@ -62,25 +61,28 @@
       },
       "id": 1,
       "options": {
+        "minVizHeight": 75,
+        "minVizWidth": 75,
         "orientation": "auto",
         "reduceOptions": {
-          "values": false,
           "calcs": [
             "lastNotNull"
           ],
-          "fields": ""
+          "fields": "",
+          "values": false
         },
         "showThresholdLabels": false,
-        "showThresholdMarkers": true
+        "showThresholdMarkers": true,
+        "sizing": "auto"
       },
-      "pluginVersion": "9.5.3",
+      "pluginVersion": "12.2.1",
       "targets": [
         {
           "dataset": "github_metrics",
           "editorMode": "code",
           "format": "table",
           "rawQuery": true,
-          "rawSql": "SELECT \n  AVG(TIMESTAMPDIFF(MINUTE, pr.created_at, MIN(prr.submitted_at))) / 60 as avg_response_hours\nFROM pull_requests pr\nLEFT JOIN pull_request_reviews prr ON pr.id = prr.pull_request_id\nWHERE pr.created_at >= DATE_SUB(NOW(), INTERVAL 30 DAY)\nGROUP BY pr.id\nHAVING MIN(prr.submitted_at) IS NOT NULL",
+          "rawSql": "SELECT \n  AVG(response_minutes) / 60 as avg_response_hours\nFROM (\n  SELECT \n    TIMESTAMPDIFF(MINUTE, pr.created_at, MIN(prr.submitted_at)) as response_minutes\n  FROM pull_requests pr\n  INNER JOIN pull_request_reviews prr ON pr.id = prr.pull_request_id\n  WHERE $__timeFilter(pr.created_at)\n  GROUP BY pr.id\n) subquery",
           "refId": "A",
           "sql": {
             "columns": [
@@ -101,7 +103,7 @@
           }
         }
       ],
-      "title": "平均レビュー応答時間 (過去30日)",
+      "title": "平均レビュー応答時間",
       "type": "gauge"
     },
     {
@@ -115,19 +117,22 @@
             "mode": "palette-classic"
           },
           "custom": {
+            "axisBorderShow": false,
             "axisCenteredZero": false,
             "axisColorMode": "text",
             "axisLabel": "",
             "axisPlacement": "auto",
             "barAlignment": 0,
+            "barWidthFactor": 0.6,
             "drawStyle": "line",
             "fillOpacity": 10,
             "gradientMode": "none",
             "hideFrom": {
+              "legend": false,
               "tooltip": false,
-              "viz": false,
-              "legend": false
+              "viz": false
             },
+            "insertNulls": false,
             "lineInterpolation": "linear",
             "lineWidth": 2,
             "pointSize": 5,
@@ -135,6 +140,7 @@
               "type": "linear"
             },
             "showPoints": "auto",
+            "showValues": false,
             "spanNulls": false,
             "stacking": {
               "group": "A",
@@ -150,7 +156,7 @@
             "steps": [
               {
                 "color": "green",
-                "value": null
+                "value": 0
               }
             ]
           },
@@ -173,17 +179,19 @@
           "showLegend": true
         },
         "tooltip": {
+          "hideZeros": false,
           "mode": "single",
           "sort": "none"
         }
       },
+      "pluginVersion": "12.2.1",
       "targets": [
         {
           "dataset": "github_metrics",
           "editorMode": "code",
           "format": "time_series",
           "rawQuery": true,
-          "rawSql": "SELECT \n  DATE(pr.created_at) as time,\n  AVG(TIMESTAMPDIFF(MINUTE, pr.created_at, MIN(prr.submitted_at))) / 60 as value\nFROM pull_requests pr\nLEFT JOIN pull_request_reviews prr ON pr.id = prr.pull_request_id\nWHERE pr.created_at >= DATE_SUB(NOW(), INTERVAL 90 DAY)\nGROUP BY DATE(pr.created_at), pr.id\nHAVING MIN(prr.submitted_at) IS NOT NULL\nORDER BY time",
+          "rawSql": "SELECT \n  time,\n  AVG(response_minutes) / 60 as value\nFROM (\n  SELECT \n    DATE(pr.created_at) as time,\n    TIMESTAMPDIFF(MINUTE, pr.created_at, MIN(prr.submitted_at)) as response_minutes\n  FROM pull_requests pr\n  INNER JOIN pull_request_reviews prr ON pr.id = prr.pull_request_id\n  WHERE $__timeFilter(pr.created_at)\n  GROUP BY DATE(pr.created_at), pr.id\n) subquery\nGROUP BY time\nORDER BY time",
           "refId": "A",
           "sql": {
             "columns": [
@@ -204,7 +212,7 @@
           }
         }
       ],
-      "title": "レビュー応答時間の推移 (過去90日)",
+      "title": "レビュー応答時間の推移",
       "type": "timeseries"
     },
     {
@@ -219,9 +227,9 @@
           },
           "custom": {
             "hideFrom": {
+              "legend": false,
               "tooltip": false,
-              "viz": false,
-              "legend": false
+              "viz": false
             }
           },
           "mappings": []
@@ -286,21 +294,34 @@
           "displayMode": "list",
           "placement": "bottom",
           "showLegend": true,
-          "values": ["value", "percent"]
+          "values": [
+            "value",
+            "percent"
+          ]
         },
-        "pieType": "pie",
+        "pieType": "donut",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": true
+        },
+        "sort": "desc",
         "tooltip": {
+          "hideZeros": false,
           "mode": "single",
           "sort": "none"
         }
       },
+      "pluginVersion": "12.2.1",
       "targets": [
         {
           "dataset": "github_metrics",
           "editorMode": "code",
           "format": "table",
           "rawQuery": true,
-          "rawSql": "SELECT \n  prr.state as metric,\n  COUNT(*) as value\nFROM pull_request_reviews prr\nJOIN pull_requests pr ON prr.pull_request_id = pr.id\nWHERE prr.submitted_at >= DATE_SUB(NOW(), INTERVAL 30 DAY)\nGROUP BY prr.state",
+          "rawSql": "SELECT \n  prr.state as metric,\n  COUNT(*) as value\nFROM pull_request_reviews prr\nJOIN pull_requests pr ON prr.pull_request_id = pr.id\nWHERE $__timeFilter(prr.submitted_at)\nGROUP BY prr.state",
           "refId": "A",
           "sql": {
             "columns": [
@@ -321,7 +342,7 @@
           }
         }
       ],
-      "title": "レビュー品質分布 (過去30日)",
+      "title": "レビュー品質分布",
       "type": "piechart"
     },
     {
@@ -342,7 +363,7 @@
             "steps": [
               {
                 "color": "red",
-                "value": null
+                "value": 0
               },
               {
                 "color": "yellow",
@@ -366,25 +387,28 @@
       },
       "id": 4,
       "options": {
+        "minVizHeight": 75,
+        "minVizWidth": 75,
         "orientation": "auto",
         "reduceOptions": {
-          "values": false,
           "calcs": [
             "lastNotNull"
           ],
-          "fields": ""
+          "fields": "",
+          "values": false
         },
         "showThresholdLabels": false,
-        "showThresholdMarkers": true
+        "showThresholdMarkers": true,
+        "sizing": "auto"
       },
-      "pluginVersion": "9.5.3",
+      "pluginVersion": "12.2.1",
       "targets": [
         {
           "dataset": "github_metrics",
           "editorMode": "code",
           "format": "table",
           "rawQuery": true,
-          "rawSql": "SELECT \n  COUNT(DISTINCT CASE WHEN prr.id IS NOT NULL THEN pr.id END) / COUNT(DISTINCT pr.id) as participation_rate\nFROM pull_requests pr\nLEFT JOIN pull_request_reviews prr ON pr.id = prr.pull_request_id\nWHERE pr.created_at >= DATE_SUB(NOW(), INTERVAL 30 DAY)",
+          "rawSql": "SELECT \n  COUNT(DISTINCT CASE WHEN prr.id IS NOT NULL THEN pr.id END) / COUNT(DISTINCT pr.id) as participation_rate\nFROM pull_requests pr\nLEFT JOIN pull_request_reviews prr ON pr.id = prr.pull_request_id\nWHERE $__timeFilter(pr.created_at)",
           "refId": "A",
           "sql": {
             "columns": [
@@ -405,7 +429,7 @@
           }
         }
       ],
-      "title": "レビュー参加率 (過去30日)",
+      "title": "レビュー参加率",
       "type": "gauge"
     },
     {
@@ -424,7 +448,7 @@
             "steps": [
               {
                 "color": "green",
-                "value": null
+                "value": 0
               }
             ]
           }
@@ -439,25 +463,28 @@
       },
       "id": 5,
       "options": {
+        "minVizHeight": 75,
+        "minVizWidth": 75,
         "orientation": "auto",
         "reduceOptions": {
-          "values": false,
           "calcs": [
             "lastNotNull"
           ],
-          "fields": ""
+          "fields": "",
+          "values": false
         },
         "showThresholdLabels": false,
-        "showThresholdMarkers": true
+        "showThresholdMarkers": true,
+        "sizing": "auto"
       },
-      "pluginVersion": "9.5.3",
+      "pluginVersion": "12.2.1",
       "targets": [
         {
           "dataset": "github_metrics",
           "editorMode": "code",
           "format": "table",
           "rawQuery": true,
-          "rawSql": "SELECT \n  COUNT(*) / COUNT(DISTINCT pr.id) as avg_reviewers_per_pr\nFROM pull_requests pr\nLEFT JOIN pull_request_reviews prr ON pr.id = prr.pull_request_id\nWHERE pr.created_at >= DATE_SUB(NOW(), INTERVAL 30 DAY)\n  AND prr.id IS NOT NULL",
+          "rawSql": "SELECT \n  COUNT(*) / COUNT(DISTINCT pr.id) as avg_reviewers_per_pr\nFROM pull_requests pr\nLEFT JOIN pull_request_reviews prr ON pr.id = prr.pull_request_id\nWHERE $__timeFilter(pr.created_at)\n  AND prr.id IS NOT NULL",
           "refId": "A",
           "sql": {
             "columns": [
@@ -478,7 +505,7 @@
           }
         }
       ],
-      "title": "平均レビュアー数/PR (過去30日)",
+      "title": "平均レビュアー数/PR",
       "type": "gauge"
     },
     {
@@ -496,6 +523,9 @@
             "cellOptions": {
               "type": "auto"
             },
+            "footer": {
+              "reducers": []
+            },
             "inspect": false
           },
           "mappings": [],
@@ -504,7 +534,7 @@
             "steps": [
               {
                 "color": "green",
-                "value": null
+                "value": 0
               }
             ]
           }
@@ -532,23 +562,17 @@
       },
       "id": 6,
       "options": {
-        "showHeader": true,
         "cellHeight": "sm",
-        "footer": {
-          "show": false,
-          "reducer": ["sum"],
-          "countRows": false,
-          "fields": ""
-        }
+        "showHeader": true
       },
-      "pluginVersion": "9.5.3",
+      "pluginVersion": "12.2.1",
       "targets": [
         {
           "dataset": "github_metrics",
           "editorMode": "code",
           "format": "table",
           "rawQuery": true,
-          "rawSql": "SELECT \n  prr.reviewer_login as reviewer,\n  COUNT(*) as review_count\nFROM pull_request_reviews prr\nJOIN pull_requests pr ON prr.pull_request_id = pr.id\nWHERE prr.submitted_at >= DATE_SUB(NOW(), INTERVAL 30 DAY)\nGROUP BY prr.reviewer_login\nORDER BY review_count DESC\nLIMIT 10",
+          "rawSql": "SELECT \n  prr.reviewer_login as reviewer,\n  COUNT(*) as review_count\nFROM pull_request_reviews prr\nJOIN pull_requests pr ON prr.pull_request_id = pr.id\nWHERE $__timeFilter(prr.submitted_at)\nGROUP BY prr.reviewer_login\nORDER BY review_count DESC\nLIMIT 10",
           "refId": "A",
           "sql": {
             "columns": [
@@ -569,7 +593,7 @@
           }
         }
       ],
-      "title": "トップレビュアー (過去30日)",
+      "title": "トップレビュアー",
       "type": "table"
     },
     {
@@ -587,6 +611,9 @@
             "cellOptions": {
               "type": "auto"
             },
+            "footer": {
+              "reducers": []
+            },
             "inspect": false
           },
           "mappings": [],
@@ -595,7 +622,7 @@
             "steps": [
               {
                 "color": "green",
-                "value": null
+                "value": 0
               }
             ]
           }
@@ -623,23 +650,17 @@
       },
       "id": 7,
       "options": {
-        "showHeader": true,
         "cellHeight": "sm",
-        "footer": {
-          "show": false,
-          "reducer": ["sum"],
-          "countRows": false,
-          "fields": ""
-        }
+        "showHeader": true
       },
-      "pluginVersion": "9.5.3",
+      "pluginVersion": "12.2.1",
       "targets": [
         {
           "dataset": "github_metrics",
           "editorMode": "code",
           "format": "table",
           "rawQuery": true,
-          "rawSql": "SELECT \n  prc.author_login as commenter,\n  COUNT(*) as comment_count\nFROM pull_request_comments prc\nJOIN pull_requests pr ON prc.pull_request_id = pr.id\nWHERE prc.created_at_gh >= DATE_SUB(NOW(), INTERVAL 30 DAY)\nGROUP BY prc.author_login\nORDER BY comment_count DESC\nLIMIT 10",
+          "rawSql": "SELECT \n  prc.author_login as commenter,\n  COUNT(*) as comment_count\nFROM pull_request_comments prc\nJOIN pull_requests pr ON prc.pull_request_id = pr.id\nWHERE $__timeFilter(prc.created_at_gh)\nGROUP BY prc.author_login\nORDER BY comment_count DESC\nLIMIT 10",
           "refId": "A",
           "sql": {
             "columns": [
@@ -660,7 +681,7 @@
           }
         }
       ],
-      "title": "トップコメント投稿者 (過去30日)",
+      "title": "トップコメント投稿者",
       "type": "table"
     },
     {
@@ -674,19 +695,22 @@
             "mode": "palette-classic"
           },
           "custom": {
+            "axisBorderShow": false,
             "axisCenteredZero": false,
             "axisColorMode": "text",
             "axisLabel": "",
             "axisPlacement": "auto",
             "barAlignment": 0,
+            "barWidthFactor": 0.6,
             "drawStyle": "bars",
             "fillOpacity": 80,
             "gradientMode": "none",
             "hideFrom": {
+              "legend": false,
               "tooltip": false,
-              "viz": false,
-              "legend": false
+              "viz": false
             },
+            "insertNulls": false,
             "lineInterpolation": "linear",
             "lineWidth": 1,
             "pointSize": 5,
@@ -694,6 +718,7 @@
               "type": "linear"
             },
             "showPoints": "auto",
+            "showValues": false,
             "spanNulls": false,
             "stacking": {
               "group": "A",
@@ -709,7 +734,7 @@
             "steps": [
               {
                 "color": "green",
-                "value": null
+                "value": 0
               }
             ]
           }
@@ -731,17 +756,19 @@
           "showLegend": true
         },
         "tooltip": {
+          "hideZeros": false,
           "mode": "single",
           "sort": "none"
         }
       },
+      "pluginVersion": "12.2.1",
       "targets": [
         {
           "dataset": "github_metrics",
           "editorMode": "code",
           "format": "time_series",
           "rawQuery": true,
-          "rawSql": "SELECT \n  DATE(prc.created_at_gh) as time,\n  COUNT(*) as value\nFROM pull_request_comments prc\nJOIN pull_requests pr ON prc.pull_request_id = pr.id\nWHERE prc.created_at_gh >= DATE_SUB(NOW(), INTERVAL 90 DAY)\nGROUP BY DATE(prc.created_at_gh)\nORDER BY time",
+          "rawSql": "SELECT \n  DATE(prc.created_at_gh) as time,\n  COUNT(*) as value\nFROM pull_request_comments prc\nJOIN pull_requests pr ON prc.pull_request_id = pr.id\nWHERE $__timeFilter(prc.created_at_gh)\nGROUP BY DATE(prc.created_at_gh)\nORDER BY time",
           "refId": "A",
           "sql": {
             "columns": [
@@ -762,13 +789,17 @@
           }
         }
       ],
-      "title": "コメント数の推移 (過去90日)",
+      "title": "コメント数の推移",
       "type": "timeseries"
     }
   ],
-  "schemaVersion": 38,
-  "style": "dark",
-  "tags": ["code-review", "metrics"],
+  "preload": false,
+  "refresh": "",
+  "schemaVersion": 42,
+  "tags": [
+    "code-review",
+    "metrics"
+  ],
   "templating": {
     "list": []
   },
@@ -780,6 +811,5 @@
   "timezone": "",
   "title": "Code Review Metrics",
   "uid": "code-review-metrics",
-  "version": 0,
-  "weekStart": ""
+  "version": 18
 }

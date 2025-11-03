@@ -330,35 +330,35 @@ docker compose exec backend npm run dev
   - **コラボレーション**（トップレビュアー、トップコメント投稿者、レビュー分布）
 
 #### API エンドポイント
-- `/webhooks` - GitHub Webhook受信
-- `/sync/pull-requests?repo=owner/repo&all=true&since=2024-01-01` - PR同期トリガー
+- `POST /webhooks` - GitHub Webhook受信
+- `POST /sync/pull-requests?repo=owner/repo&all=true&since=2024-01-01` - PR同期トリガー
   - `repo`: リポジトリのフルネーム（必須）
   - `all`: 全期間取得する場合は `true`（デフォルト: `false`、過去1年分のみ）
   - `since`: 増分同期用の開始日時（ISO 8601形式、オプション）
-- `/sync/releases?repo=owner/repo&all=true` - Release同期トリガー
+- `POST /sync/releases?repo=owner/repo&all=true` - Release同期トリガー
   - `repo`: リポジトリのフルネーム（必須）
   - `all`: 全期間取得する場合は `true`（デフォルト: `false`、過去1年分のみ）
-- `/sync/reviews?repo=owner/repo&all=true&since=2024-01-01` - Review同期トリガー（新規）
-  - `repo`: リポジトリのフルネーム（必須）
-  - `all`: 全期間取得する場合は `true`（デフォルト: `false`、過去1年分のみ）
-  - `since`: 増分同期用の開始日時（ISO 8601形式、オプション）
-- `/sync/comments?repo=owner/repo&all=true&since=2024-01-01` - Comment同期トリガー（新規）
+- `POST /sync/reviews?repo=owner/repo&all=true&since=2024-01-01` - Review同期トリガー（新規）
   - `repo`: リポジトリのフルネーム（必須）
   - `all`: 全期間取得する場合は `true`（デフォルト: `false`、過去1年分のみ）
   - `since`: 増分同期用の開始日時（ISO 8601形式、オプション）
-- `/sync/all?repo=owner/repo&all=true` - 全データ同期トリガー（PRs + Releases + Reviews + Comments）
+- `POST /sync/comments?repo=owner/repo&all=true&since=2024-01-01` - Comment同期トリガー（新規）
   - `repo`: リポジトリのフルネーム（必須）
   - `all`: 全期間取得する場合は `true`（デフォルト: `false`、過去1年分のみ）
-- `/sync/status/:jobId` - ジョブステータス確認
-- `/sync/jobs/:repositoryId` - ジョブ履歴取得
-- `/metrics/deployment-frequency` - Deployment Frequency計算
-- `/metrics/lead-time` - Lead Time計算
-- `/metrics/all` - 全DORA Metrics計算
-- `/metrics/review-response-time` - レビュー応答時間計算（新規）
-- `/metrics/review-quality` - レビュー品質計算（新規）
-- `/metrics/review-participation` - レビュー参加率計算（新規）
-- `/metrics/collaboration` - コラボレーションメトリクス計算（新規）
-- `/metrics/review-all` - 全レビューメトリクス一括計算（新規）
+  - `since`: 増分同期用の開始日時（ISO 8601形式、オプション）
+- `POST /sync/all?repo=owner/repo&all=true` - 全データ同期トリガー（PRs + Releases + Reviews + Comments）
+  - `repo`: リポジトリのフルネーム（必須）
+  - `all`: 全期間取得する場合は `true`（デフォルト: `false`、過去1年分のみ）
+- `GET /sync/status/:jobId` - ジョブステータス確認
+- `GET /sync/jobs/:repositoryId` - ジョブ履歴取得
+- `GET /metrics/deployment-frequency` - Deployment Frequency計算
+- `GET /metrics/lead-time` - Lead Time計算
+- `GET /metrics/all` - 全DORA Metrics計算
+- `GET /metrics/review-response-time` - レビュー応答時間計算（新規）
+- `GET /metrics/review-quality` - レビュー品質計算（新規）
+- `GET /metrics/review-participation` - レビュー参加率計算（新規）
+- `GET /metrics/collaboration` - コラボレーションメトリクス計算（新規）
+- `GET /metrics/review-all` - 全レビューメトリクス一括計算（新規）
 
 #### リリース-PR紐付け
 - リリース作成時の自動PR紐付け
