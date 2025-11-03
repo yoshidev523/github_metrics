@@ -11,9 +11,13 @@ import type {
   WebhookPayload,
   PullRequestEvent,
   ReleaseEvent,
+  PullRequestReviewEvent,
+  PullRequestReviewCommentEvent,
 } from '../types/webhook-events.js';
 import { handlePullRequestEvent } from './pull-request-handler.service.js';
 import { handleReleaseEvent } from './release-handler.service.js';
+import { handlePullRequestReviewEvent } from './pull-request-review-handler.service.js';
+import { handlePullRequestReviewCommentEvent } from './pull-request-comment-handler.service.js';
 
 /**
  * Webhookイベントを振り分けて処理する
@@ -52,6 +56,21 @@ export async function handleWebhookEvent(c: Context): Promise<Response> {
       case 'pull_request':
         await handlePullRequestEvent(payload as unknown as PullRequestEvent);
         return c.json({ message: 'Pull request event processed' }, 200);
+
+      case 'pull_request_review':
+        await handlePullRequestReviewEvent(
+          payload as unknown as PullRequestReviewEvent
+        );
+        return c.json({ message: 'Pull request review event processed' }, 200);
+
+      case 'pull_request_review_comment':
+        await handlePullRequestReviewCommentEvent(
+          payload as unknown as PullRequestReviewCommentEvent
+        );
+        return c.json(
+          { message: 'Pull request review comment event processed' },
+          200
+        );
 
       case 'release':
         await handleReleaseEvent(payload as unknown as ReleaseEvent);

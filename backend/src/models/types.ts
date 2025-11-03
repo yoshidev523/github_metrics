@@ -175,3 +175,49 @@ export interface SyncJobInput {
   error_message?: string | null;
   metadata?: Record<string, any> | null;
 }
+
+/**
+ * Pull Request Review - PRレビュー情報
+ */
+export interface PullRequestReview {
+  id: number;
+  pull_request_id: number;
+  github_id: number;
+  reviewer_login: string;
+  state: 'APPROVED' | 'CHANGES_REQUESTED' | 'COMMENTED' | 'DISMISSED';
+  submitted_at: Date;
+  created_at: Date;
+}
+
+/**
+ * Pull Request Review作成時の入力データ
+ */
+export interface PullRequestReviewInput {
+  pull_request_id: number;
+  github_id: number;
+  reviewer_login: string;
+  state: 'APPROVED' | 'CHANGES_REQUESTED' | 'COMMENTED' | 'DISMISSED';
+  submitted_at: Date;
+}
+
+/**
+ * Pull Request Comment - PRコメント情報
+ */
+export interface PullRequestComment {
+  id: number;
+  pull_request_id: number;
+  github_id: number;
+  author_login: string;
+  created_at_gh: Date;
+  created_at: Date;
+}
+
+/**
+ * Pull Request Comment作成時の入力データ
+ */
+export interface PullRequestCommentInput {
+  pull_request_id: number;
+  github_id: number;
+  author_login: string;
+  created_at_gh: Date;
+}

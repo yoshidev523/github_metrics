@@ -25,6 +25,7 @@ export const syncRoutes = new Hono();
  * クエリパラメータ:
  * - repo: リポジトリのフルネーム（例: microsoft/vscode）
  * - since: 増分同期用の開始日時（ISO 8601形式、オプション）
+ * - all: 全期間のデータを取得する場合は true（デフォルト: false、過去1年分のみ）
  *
  * レスポンス:
  * - jobId: BullMQジョブID
@@ -34,6 +35,7 @@ syncRoutes.post('/pull-requests', async (c) => {
   try {
     const repo = c.req.query('repo');
     const since = c.req.query('since');
+    const all = c.req.query('all') === 'true';
 
     if (!repo) {
       return c.json({ error: 'Missing repo parameter' }, 400);
@@ -74,10 +76,11 @@ syncRoutes.post('/pull-requests', async (c) => {
     const job = await syncQueue.add(JOB_NAMES.SYNC_PULL_REQUESTS, {
       repositoryId,
       since,
+      fetchAll: all,
     });
 
     logger.info(
-      { jobId: job.id, repositoryId, repo, since },
+      { jobId: job.id, repositoryId, repo, since, fetchAll: all },
       'Pull Requests sync job added to queue'
     );
 
@@ -86,6 +89,7 @@ syncRoutes.post('/pull-requests', async (c) => {
       jobId: job.id,
       repository: repo,
       since: since ?? null,
+      fetchAll: all,
     });
   } catch (error) {
     logger.error({ error }, 'Failed to start Pull Requests sync job');
@@ -103,6 +107,7 @@ syncRoutes.post('/pull-requests', async (c) => {
  *
  * クエリパラメータ:
  * - repo: リポジトリのフルネーム（例: microsoft/vscode）
+ * - all: 全期間のデータを取得する場合は true（デフォルト: false、過去1年分のみ）
  *
  * レスポンス:
  * - jobId: BullMQジョブID
@@ -111,6 +116,7 @@ syncRoutes.post('/pull-requests', async (c) => {
 syncRoutes.post('/releases', async (c) => {
   try {
     const repo = c.req.query('repo');
+    const all = c.req.query('all') === 'true';
 
     if (!repo) {
       return c.json({ error: 'Missing repo parameter' }, 400);
@@ -147,10 +153,11 @@ syncRoutes.post('/releases', async (c) => {
     // ジョブをキューに追加
     const job = await syncQueue.add(JOB_NAMES.SYNC_RELEASES, {
       repositoryId,
+      fetchAll: all,
     });
 
     logger.info(
-      { jobId: job.id, repositoryId, repo },
+      { jobId: job.id, repositoryId, repo, fetchAll: all },
       'Releases sync job added to queue'
     );
 
@@ -158,6 +165,7 @@ syncRoutes.post('/releases', async (c) => {
       message: 'Releases sync job started',
       jobId: job.id,
       repository: repo,
+      fetchAll: all,
     });
   } catch (error) {
     logger.error({ error }, 'Failed to start Releases sync job');
@@ -169,12 +177,179 @@ syncRoutes.post('/releases', async (c) => {
 });
 
 /**
- * POST /sync/all
+ * POST /sync/reviews
  *
- * Pull RequestsとReleasesの両方の同期ジョブをキューに追加する。
+ * Pull Request Reviews同期ジョブをキューに追加する。
  *
  * クエリパラメータ:
  * - repo: リポジトリのフルネーム（例: microsoft/vscode）
+ * - since: 増分同期用の開始日時（ISO 8601形式、オプション）
+ * - all: 全期間のデータを取得する場合は true（デフォルト: false、過去1年分のみ）
+ *
+ * レスポンス:
+ * - jobId: BullMQジョブID
+ * - message: メッセージ
+ */
+syncRoutes.post('/reviews', async (c) => {
+  try {
+    const repo = c.req.query('repo');
+    const since = c.req.query('since');
+    const all = c.req.query('all') === 'true';
+
+    if (!repo) {
+      return c.json({ error: 'Missing repo parameter' }, 400);
+    }
+
+    // リポジトリを取得または登録
+    const [owner, repoName] = repo.split('/');
+    if (!owner || !repoName) {
+      return c.json({ error: 'Invalid repo format. Expected: owner/repo' }, 400);
+    }
+
+    let repositoryId: number;
+    const repository = await findRepositoryByFullName(repo);
+    if (!repository) {
+      logger.info({ repo }, 'Repository not found, registering from GitHub API');
+      repositoryId = await ensureRepositoryExists(owner, repoName);
+    } else {
+      repositoryId = repository.id;
+    }
+
+    // 既に実行中のジョブがあるかチェック
+    const runningJob = await findRunningSyncJob(
+      repositoryId,
+      'pull_requests' // reviews専用のjob_typeがないため pull_requests で検索
+    );
+    if (runningJob) {
+      return c.json(
+        {
+          error: 'Sync job already running',
+          jobId: runningJob.id,
+          status: runningJob.status,
+        },
+        409
+      );
+    }
+
+    // ジョブをキューに追加
+    const job = await syncQueue.add(JOB_NAMES.SYNC_REVIEWS, {
+      repositoryId,
+      since,
+      fetchAll: all,
+    });
+
+    logger.info(
+      { jobId: job.id, repositoryId, repo, since, fetchAll: all },
+      'Reviews sync job added to queue'
+    );
+
+    return c.json({
+      message: 'Reviews sync job started',
+      jobId: job.id,
+      repository: repo,
+      since: since ?? null,
+      fetchAll: all,
+    });
+  } catch (error) {
+    logger.error({ error }, 'Failed to start Reviews sync job');
+    return c.json(
+      { error: 'Failed to start sync job' },
+      500
+    );
+  }
+});
+
+/**
+ * POST /sync/comments
+ *
+ * Pull Request Comments同期ジョブをキューに追加する。
+ *
+ * クエリパラメータ:
+ * - repo: リポジトリのフルネーム（例: microsoft/vscode）
+ * - since: 増分同期用の開始日時（ISO 8601形式、オプション）
+ * - all: 全期間のデータを取得する場合は true（デフォルト: false、過去1年分のみ）
+ *
+ * レスポンス:
+ * - jobId: BullMQジョブID
+ * - message: メッセージ
+ */
+syncRoutes.post('/comments', async (c) => {
+  try {
+    const repo = c.req.query('repo');
+    const since = c.req.query('since');
+    const all = c.req.query('all') === 'true';
+
+    if (!repo) {
+      return c.json({ error: 'Missing repo parameter' }, 400);
+    }
+
+    // リポジトリを取得または登録
+    const [owner, repoName] = repo.split('/');
+    if (!owner || !repoName) {
+      return c.json({ error: 'Invalid repo format. Expected: owner/repo' }, 400);
+    }
+
+    let repositoryId: number;
+    const repository = await findRepositoryByFullName(repo);
+    if (!repository) {
+      logger.info({ repo }, 'Repository not found, registering from GitHub API');
+      repositoryId = await ensureRepositoryExists(owner, repoName);
+    } else {
+      repositoryId = repository.id;
+    }
+
+    // 既に実行中のジョブがあるかチェック
+    const runningJob = await findRunningSyncJob(
+      repositoryId,
+      'pull_requests' // comments専用のjob_typeがないため pull_requests で検索
+    );
+    if (runningJob) {
+      return c.json(
+        {
+          error: 'Sync job already running',
+          jobId: runningJob.id,
+          status: runningJob.status,
+        },
+        409
+      );
+    }
+
+    // ジョブをキューに追加
+    const job = await syncQueue.add(JOB_NAMES.SYNC_COMMENTS, {
+      repositoryId,
+      since,
+      fetchAll: all,
+    });
+
+    logger.info(
+      { jobId: job.id, repositoryId, repo, since, fetchAll: all },
+      'Comments sync job added to queue'
+    );
+
+    return c.json({
+      message: 'Comments sync job started',
+      jobId: job.id,
+      repository: repo,
+      since: since ?? null,
+      fetchAll: all,
+    });
+  } catch (error) {
+    logger.error({ error }, 'Failed to start Comments sync job');
+    return c.json(
+      { error: 'Failed to start sync job' },
+      500
+    );
+  }
+});
+
+/**
+ * POST /sync/all
+ *
+ * すべてのデータ（Pull Requests, Releases, Reviews, Comments）の同期ジョブをキューに追加する。
+ *
+ * クエリパラメータ:
+ * - repo: リポジトリのフルネーム（例: microsoft/vscode）
+ * - all: 全期間のデータを取得する場合は true（デフォルト: false、過去1年分のみ）
  *
  * レスポンス:
  * - jobIds: BullMQジョブIDの配列
@@ -183,6 +358,7 @@ syncRoutes.post('/releases', async (c) => {
 syncRoutes.post('/all', async (c) => {
   try {
     const repo = c.req.query('repo');
+    const all = c.req.query('all') === 'true';
 
     if (!repo) {
       return c.json({ error: 'Missing repo parameter' }, 400);
@@ -213,6 +389,7 @@ syncRoutes.post('/all', async (c) => {
     if (!runningPRJob) {
       const prJob = await syncQueue.add(JOB_NAMES.SYNC_PULL_REQUESTS, {
         repositoryId,
+        fetchAll: all,
       });
       jobIds.push(prJob.id!);
     }
@@ -225,19 +402,35 @@ syncRoutes.post('/all', async (c) => {
     if (!runningReleaseJob) {
       const releaseJob = await syncQueue.add(JOB_NAMES.SYNC_RELEASES, {
         repositoryId,
+        fetchAll: all,
       });
       jobIds.push(releaseJob.id!);
     }
 
+    // Reviewsジョブを追加
+    const reviewsJob = await syncQueue.add(JOB_NAMES.SYNC_REVIEWS, {
+      repositoryId,
+      fetchAll: all,
+    });
+    jobIds.push(reviewsJob.id!);
+
+    // Commentsジョブを追加
+    const commentsJob = await syncQueue.add(JOB_NAMES.SYNC_COMMENTS, {
+      repositoryId,
+      fetchAll: all,
+    });
+    jobIds.push(commentsJob.id!);
+
     logger.info(
-      { jobIds, repositoryId, repo },
+      { jobIds, repositoryId, repo, fetchAll: all },
       'Full sync jobs added to queue'
     );
 
     return c.json({
-      message: 'Full sync jobs started',
+      message: 'Full sync jobs started (PRs, Releases, Reviews, Comments)',
       jobIds,
       repository: repo,
+      fetchAll: all,
     });
   } catch (error) {
     logger.error({ error }, 'Failed to start full sync jobs');

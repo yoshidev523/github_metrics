@@ -22,10 +22,26 @@ import { logger } from '../utils/logger.js';
  * GitHub APIから全てのReleasesを取得し、データベースに保存する。
  * 各リリースに対してPR紐付けとリードタイム計算を実行する。
  *
+ * デフォルトでは過去1年分のみ取得し、API使用量を最適化する。
+ *
  * @param repositoryId - リポジトリID
+ * @param fetchAll - true の場合、全期間のデータを取得。デフォルトは false（過去1年分のみ）
  * @throws {Error} 同期処理エラー時
  */
-export async function syncReleases(repositoryId: number): Promise<void> {
+export async function syncReleases(
+  repositoryId: number,
+  fetchAll: boolean = false
+): Promise<void> {
+  // fetchAll=falseの場合は1年前の日時を計算
+  let oneYearAgo: Date | null = null;
+  if (!fetchAll) {
+    oneYearAgo = new Date();
+    oneYearAgo.setFullYear(oneYearAgo.getFullYear() - 1);
+    logger.info(
+      { oneYearAgo: oneYearAgo.toISOString() },
+      'fetchAll=false, defaulting to 1 year ago for releases'
+    );
+  }
   const jobId = await createSyncJob({
     repository_id: repositoryId,
     job_type: 'releases',
@@ -33,7 +49,10 @@ export async function syncReleases(repositoryId: number): Promise<void> {
   });
 
   try {
-    logger.info({ repositoryId, jobId }, 'Starting Releases sync');
+    logger.info(
+      { repositoryId, jobId, fetchAll, oneYearAgo: oneYearAgo?.toISOString() },
+      'Starting Releases sync'
+    );
 
     await updateSyncJobStatus(jobId, 'running');
 
@@ -80,6 +99,29 @@ export async function syncReleases(repositoryId: number): Promise<void> {
       // 各Releaseを処理
       for (const release of releases) {
         try {
+          // 1年制限チェック（fetchAll=falseの場合）
+          if (oneYearAgo && release.published_at) {
+            const publishedDate = new Date(release.published_at);
+            if (publishedDate < oneYearAgo) {
+              logger.info(
+                { tagName: release.tag_name, publishedAt: release.published_at, oneYearAgo: oneYearAgo.toISOString() },
+                'Release is older than 1 year, skipping remaining'
+              );
+              // published_at順で降順なので、ここで終了
+              await updateSyncJobMetadata(jobId, {
+                totalProcessed,
+                lastPage: page,
+                stoppedByOneYearLimit: true,
+              });
+              await updateSyncJobStatus(jobId, 'completed');
+              logger.info(
+                { repositoryId, totalProcessed, jobId },
+                'Releases sync completed (stopped by 1 year limit)'
+              );
+              return;
+            }
+          }
+
           // ReleaseをDBに保存
           const releaseId = await upsertRelease({
             repository_id: repositoryId,

@@ -69,10 +69,24 @@ logger.info(
 export interface SyncPullRequestsJobData {
   repositoryId: number;
   since?: string; // ISO 8601形式の日時（増分同期用）
+  fetchAll?: boolean; // true の場合、全期間のデータを取得。デフォルトは false（過去1年分のみ）
 }
 
 export interface SyncReleasesJobData {
   repositoryId: number;
+  fetchAll?: boolean; // true の場合、全期間のデータを取得。デフォルトは false（過去1年分のみ）
+}
+
+export interface SyncReviewsJobData {
+  repositoryId: number;
+  since?: string; // ISO 8601形式の日時（増分同期用）
+  fetchAll?: boolean; // true の場合、全期間のデータを取得。デフォルトは false（過去1年分のみ）
+}
+
+export interface SyncCommentsJobData {
+  repositoryId: number;
+  since?: string; // ISO 8601形式の日時（増分同期用）
+  fetchAll?: boolean; // true の場合、全期間のデータを取得。デフォルトは false（過去1年分のみ）
 }
 
 /**
@@ -81,4 +95,6 @@ export interface SyncReleasesJobData {
 export const JOB_NAMES = {
   SYNC_PULL_REQUESTS: 'sync-pull-requests',
   SYNC_RELEASES: 'sync-releases',
+  SYNC_REVIEWS: 'sync-reviews',
+  SYNC_COMMENTS: 'sync-comments',
 } as const;

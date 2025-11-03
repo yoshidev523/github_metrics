@@ -70,6 +70,8 @@ Grafana
 - **Organizations**: GitHub organization情報
 - **Repositories**: リポジトリ情報
 - **Pull Requests**: PR詳細（作成、マージ、レビュー時刻）
+- **Pull Request Reviews**: PRレビュー情報（レビュアー、状態、提出時刻）
+- **Pull Request Comments**: PRコメント情報（投稿者、投稿時刻）
 - **Releases**: リリース情報（タグ名、公開時刻）
 - **Release-PR Link**: リリースとPRの紐付け（リードタイム計算用）
 - **Issues**: Issue情報（ラベル、クローズ時刻）
@@ -224,17 +226,22 @@ for (const envVar of requiredEnvVars) {
 3. **Change Failure Rate**: Hotfix/Revert PR比率
 4. **Time to Restore Service**: Incident Issueの解決時間
 
-### 開発生産性
+### 開発生産性（将来実装予定）
 - PR作成数/開発者
 - コミット数/開発者
-- レビュー参加率
 - PRマージまでの平均時間
 
-### コードレビュー
-- レビュー応答時間
-- レビューコメント数/PR
-- 承認までの時間
-- レビュアー数/PR
+### コードレビュー（実装済み）
+- **レビュー応答時間**: PR作成→最初のレビュー提出までの時間（平均・最小・最大・中央値）
+- **レビュー品質**: APPROVED/CHANGES_REQUESTED/COMMENTED/DISMISSED の比率
+- **レビュー参加率**: レビューされたPRの割合、ユニークレビュアー数、PR あたりの平均レビュアー数
+- **コメント統計**: 総コメント数、PR あたりの平均コメント数
+- **コラボレーション**: トップレビュアー（上位10名）、トップコメント投稿者（上位10名）、レビュー状態の分布
+
+#### コードレビューメトリクスの取得方法
+- Webhook: `pull_request_review` と `pull_request_review_comment` イベントをリアルタイムで受信
+- API同期: 過去のレビューとコメントを GitHub API から一括取得
+- メトリクス計算: `/metrics/review-*` エンドポイントで計算結果を取得
 
 ## 🚀 デプロイメント
 
@@ -271,3 +278,135 @@ docker compose exec backend npm run dev
 - [GitHub Apps Documentation](https://docs.github.com/en/apps)
 - [Hono Documentation](https://hono.dev/)
 - [DORA Metrics](https://cloud.google.com/blog/products/devops-sre/using-the-four-keys-to-measure-your-devops-performance)
+
+---
+
+## 📋 実装状況サマリー
+
+### ✅ 実装済み機能
+
+#### データモデル・インフラ
+- プロジェクト基盤（Docker Compose、TypeScript、ESLint）
+- データベーススキーマ（Organizations, Repositories, Pull Requests, Reviews, Comments, Releases, Issues, Webhook Events, Sync Jobs）
+- Honoアプリケーション（ミドルウェア、エラーハンドリング、ロギング）
+- 環境変数管理と検証
+
+#### GitHub連携
+- GitHub App認証（複数Organization対応、Installation Access Token管理）
+- Webhook署名検証（HMAC SHA-256）
+- Webhookイベントハンドラー
+  - `pull_request` イベント（PR作成、更新、マージ）
+  - `pull_request_review` イベント（レビュー提出、編集、却下）
+  - `pull_request_review_comment` イベント（コメント作成、編集）
+  - `release` イベント（リリース公開）
+
+#### データ同期
+- Pull Requests 同期（GitHub API、ページネーション対応）
+  - **デフォルト**: 過去1年分のみ取得（API使用量最適化）
+  - **全期間取得**: `all=true` パラメータで全期間のデータを取得可能
+  - **増分同期**: `since` パラメータで特定日時以降のデータのみ取得可能
+- Releases 同期（GitHub API）
+  - **デフォルト**: 過去1年分のみ取得
+  - **全期間取得**: `all=true` パラメータで全期間のデータを取得可能
+- Pull Request Reviews 同期（GitHub API、新規実装）
+  - **デフォルト**: 過去1年分のみ取得
+  - **全期間取得**: `all=true` パラメータで全期間のデータを取得可能
+  - **増分同期**: `since` パラメータ対応
+- Pull Request Comments 同期（GitHub API、新規実装）
+  - **デフォルト**: 過去1年分のみ取得
+  - **全期間取得**: `all=true` パラメータで全期間のデータを取得可能
+  - **増分同期**: `since` パラメータ対応
+- BullMQジョブキュー（Redis、リトライ機構、ジョブステータス管理）
+- 同期ワーカー（バックグラウンド処理、並列実行制限）
+
+#### メトリクス計算
+- DORA Metrics
+  - **Deployment Frequency**（リリース頻度）
+  - **Lead Time for Changes**（最初のコミット→リリース公開）
+- コードレビューメトリクス（新規実装）
+  - **レビュー応答時間**（PR作成→最初のレビュー、平均・最小・最大・中央値）
+  - **レビュー品質**（APPROVED/CHANGES_REQUESTED/COMMENTED/DISMISSED 比率）
+  - **レビュー参加率**（レビューされたPR割合、平均レビュアー数、ユニークレビュアー数）
+  - **コラボレーション**（トップレビュアー、トップコメント投稿者、レビュー分布）
+
+#### API エンドポイント
+- `/webhooks` - GitHub Webhook受信
+- `/sync/pull-requests?repo=owner/repo&all=true&since=2024-01-01` - PR同期トリガー
+  - `repo`: リポジトリのフルネーム（必須）
+  - `all`: 全期間取得する場合は `true`（デフォルト: `false`、過去1年分のみ）
+  - `since`: 増分同期用の開始日時（ISO 8601形式、オプション）
+- `/sync/releases?repo=owner/repo&all=true` - Release同期トリガー
+  - `repo`: リポジトリのフルネーム（必須）
+  - `all`: 全期間取得する場合は `true`（デフォルト: `false`、過去1年分のみ）
+- `/sync/reviews?repo=owner/repo&all=true&since=2024-01-01` - Review同期トリガー（新規）
+  - `repo`: リポジトリのフルネーム（必須）
+  - `all`: 全期間取得する場合は `true`（デフォルト: `false`、過去1年分のみ）
+  - `since`: 増分同期用の開始日時（ISO 8601形式、オプション）
+- `/sync/comments?repo=owner/repo&all=true&since=2024-01-01` - Comment同期トリガー（新規）
+  - `repo`: リポジトリのフルネーム（必須）
+  - `all`: 全期間取得する場合は `true`（デフォルト: `false`、過去1年分のみ）
+  - `since`: 増分同期用の開始日時（ISO 8601形式、オプション）
+- `/sync/all?repo=owner/repo&all=true` - 全データ同期トリガー（PRs + Releases + Reviews + Comments）
+  - `repo`: リポジトリのフルネーム（必須）
+  - `all`: 全期間取得する場合は `true`（デフォルト: `false`、過去1年分のみ）
+- `/sync/status/:jobId` - ジョブステータス確認
+- `/sync/jobs/:repositoryId` - ジョブ履歴取得
+- `/metrics/deployment-frequency` - Deployment Frequency計算
+- `/metrics/lead-time` - Lead Time計算
+- `/metrics/all` - 全DORA Metrics計算
+- `/metrics/review-response-time` - レビュー応答時間計算（新規）
+- `/metrics/review-quality` - レビュー品質計算（新規）
+- `/metrics/review-participation` - レビュー参加率計算（新規）
+- `/metrics/collaboration` - コラボレーションメトリクス計算（新規）
+- `/metrics/review-all` - 全レビューメトリクス一括計算（新規）
+
+#### リリース-PR紐付け
+- リリース作成時の自動PR紐付け
+- 差分コミット取得→PR逆引き→リードタイム計算
+- 複数PRへの対応
+
+### 🚧 未実装機能（今後の開発予定）
+
+#### DORA Metrics拡張
+- **Change Failure Rate**（変更失敗率）
+  - Hotfix/Revert PRの識別ロジック
+  - 失敗率の計算
+- **Time to Restore Service**（サービス復旧時間）
+  - Incident Issue のラベル識別
+  - 解決時間の計算
+
+#### 開発生産性メトリクス
+- **PR作成数/開発者**: 開発者ごとのPR作成数集計
+- **コミット数/開発者**: 開発者ごとのコミット数集計
+- **PRマージまでの平均時間**: PR作成→マージの平均時間
+
+#### Issueトラッキング
+- Issue Webhook ハンドラー（`issues` イベント）
+- Issue 同期サービス（GitHub API）
+- Issue メトリクス計算（オープン期間、解決時間、ラベル別分布）
+
+#### 可視化
+- Grafana ダッシュボードの詳細実装
+  - DORA Metrics ダッシュボード（既存）の拡張
+  - コードレビューメトリクス専用ダッシュボード
+  - 開発者別メトリクスダッシュボード
+
+#### 運用機能
+- 定期バッチ実行（日次/週次でメトリクスを事前計算してキャッシュ）
+- アラート機能（メトリクスが閾値を超えた場合の通知）
+- データ保持期間管理（古いデータの自動削除）
+
+---
+
+## 🎯 次のステップ
+
+### 優先度: 高
+1. **Grafana ダッシュボード実装**: コードレビューメトリクスを可視化
+2. **テスト作成**: 単体テスト・統合テストの追加
+
+### 優先度: 中
+3. **Issue トラッキング実装**: Change Failure Rate / Time to Restore Service の基盤
+4. **開発生産性メトリクス実装**: 開発者別の生産性可視化
+
+### 優先度: 低
+5. **運用機能の追加**: バッチ処理、アラート、データ保持期間管理

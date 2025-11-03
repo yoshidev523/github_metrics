@@ -11,9 +11,13 @@ import {
   JOB_NAMES,
   SyncPullRequestsJobData,
   SyncReleasesJobData,
+  SyncReviewsJobData,
+  SyncCommentsJobData,
 } from '../config/queue.js';
 import { syncPullRequests } from '../services/sync-pull-requests.service.js';
 import { syncReleases } from '../services/sync-releases.service.js';
+import { syncReviews } from '../services/sync-reviews.service.js';
+import { syncComments } from '../services/sync-comments.service.js';
 import { logger } from '../utils/logger.js';
 
 /**
@@ -25,7 +29,12 @@ import { logger } from '../utils/logger.js';
  * @throws {Error} 処理エラー時
  */
 async function processJob(
-  job: Job<SyncPullRequestsJobData | SyncReleasesJobData>
+  job: Job<
+    | SyncPullRequestsJobData
+    | SyncReleasesJobData
+    | SyncReviewsJobData
+    | SyncCommentsJobData
+  >
 ): Promise<void> {
   logger.info(
     { jobId: job.id, jobName: job.name, data: job.data },
@@ -36,13 +45,25 @@ async function processJob(
     switch (job.name) {
       case JOB_NAMES.SYNC_PULL_REQUESTS: {
         const data = job.data as SyncPullRequestsJobData;
-        await syncPullRequests(data.repositoryId, data.since);
+        await syncPullRequests(data.repositoryId, data.since, data.fetchAll);
         break;
       }
 
       case JOB_NAMES.SYNC_RELEASES: {
         const data = job.data as SyncReleasesJobData;
-        await syncReleases(data.repositoryId);
+        await syncReleases(data.repositoryId, data.fetchAll);
+        break;
+      }
+
+      case JOB_NAMES.SYNC_REVIEWS: {
+        const data = job.data as SyncReviewsJobData;
+        await syncReviews(data.repositoryId, data.since, data.fetchAll);
+        break;
+      }
+
+      case JOB_NAMES.SYNC_COMMENTS: {
+        const data = job.data as SyncCommentsJobData;
+        await syncComments(data.repositoryId, data.since, data.fetchAll);
         break;
       }
 

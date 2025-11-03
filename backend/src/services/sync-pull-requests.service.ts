@@ -21,14 +21,29 @@ import { logger } from '../utils/logger.js';
  * GitHub APIから全てのPull Requests（open/closed/merged）を取得し、
  * データベースに保存する。大量のPRがある場合はページネーションで処理する。
  *
+ * デフォルトでは過去1年分のみ取得し、API使用量を最適化する。
+ *
  * @param repositoryId - リポジトリID
- * @param since - 増分同期用の開始日時（ISO 8601形式）
+ * @param since - 増分同期用の開始日時（ISO 8601形式）。指定された場合はこちらが優先される
+ * @param fetchAll - true の場合、全期間のデータを取得。デフォルトは false（過去1年分のみ）
  * @throws {Error} 同期処理エラー時
  */
 export async function syncPullRequests(
   repositoryId: number,
-  since?: string
+  since?: string,
+  fetchAll: boolean = false
 ): Promise<void> {
+  // sinceが指定されていない、かつfetchAll=falseの場合は1年前から取得
+  let effectiveSince = since;
+  if (!since && !fetchAll) {
+    const oneYearAgo = new Date();
+    oneYearAgo.setFullYear(oneYearAgo.getFullYear() - 1);
+    effectiveSince = oneYearAgo.toISOString();
+    logger.info(
+      { effectiveSince },
+      'No since parameter provided and fetchAll=false, defaulting to 1 year ago'
+    );
+  }
   const jobId = await createSyncJob({
     repository_id: repositoryId,
     job_type: 'pull_requests',
@@ -37,7 +52,7 @@ export async function syncPullRequests(
 
   try {
     logger.info(
-      { repositoryId, jobId, since },
+      { repositoryId, jobId, since, fetchAll, effectiveSince },
       'Starting Pull Requests sync'
     );
 
@@ -98,22 +113,23 @@ export async function syncPullRequests(
       // 各PRを処理
       for (const pr of pullRequests) {
         try {
-          // 増分同期の場合、since以前のPRはスキップ
-          if (since && new Date(pr.updated_at) < new Date(since)) {
+          // 増分同期の場合、effectiveSince以前のPRはスキップ
+          if (effectiveSince && new Date(pr.updated_at) < new Date(effectiveSince)) {
             logger.info(
-              { prNumber: pr.number, updatedAt: pr.updated_at },
-              'PR is older than since parameter, skipping remaining'
+              { prNumber: pr.number, updatedAt: pr.updated_at, effectiveSince },
+              'PR is older than effectiveSince parameter, skipping remaining'
             );
-            // since以降がソート順で降順なので、ここで終了
+            // effectiveSince以降がソート順で降順なので、ここで終了
             await updateSyncJobMetadata(jobId, {
               totalProcessed,
               lastPage: page,
               stoppedBySince: true,
+              effectiveSince,
             });
             await updateSyncJobStatus(jobId, 'completed');
             logger.info(
               { repositoryId, totalProcessed, jobId },
-              'Pull Requests sync completed (stopped by since)'
+              'Pull Requests sync completed (stopped by effectiveSince)'
             );
             return;
           }
